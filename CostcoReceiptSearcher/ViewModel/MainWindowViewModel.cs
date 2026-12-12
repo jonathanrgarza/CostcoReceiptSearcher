@@ -118,6 +118,11 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
     private readonly RelayCommandAsync _searchCommand;
 
     /// <summary>
+    /// Incremented each time the PDF cache is cleared, so a running search can tell it must clear again.
+    /// </summary>
+    private int _cacheVersion;
+
+    /// <summary>
     /// The preference service used for managing application preferences.
     /// </summary>
     private readonly IPreferenceService _preferenceService;
@@ -329,6 +334,15 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
         // Check if the caching preference has changed
         if (oldPreferences != null && newPreferences.EnableCaching == oldPreferences.EnableCaching) return;
 
+        _cacheVersion++;
+        ClearCache();
+    }
+
+    /// <summary>
+    /// Clears the cached content and hashes of all PDF files.
+    /// </summary>
+    private void ClearCache()
+    {
         foreach (var pdfFile in _pdfFiles)
         {
             pdfFile.Value.Lines = null;
@@ -359,6 +373,7 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
 
         // Snapshot the settings so preference changes mid-scan do not affect this search
         var preferences = new GeneralPreferences(_generalPreferences);
+        int cacheVersion = _cacheVersion;
 
         IsSearching = true;
         try
@@ -374,6 +389,12 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
         }
         finally
         {
+            // The scan may have written cache entries after a mid-scan clear; clear again so it sticks
+            if (cacheVersion != _cacheVersion)
+            {
+                ClearCache();
+            }
+
             IsSearching = false;
         }
     }
