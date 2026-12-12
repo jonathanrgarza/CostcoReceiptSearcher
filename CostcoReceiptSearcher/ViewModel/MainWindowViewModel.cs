@@ -496,6 +496,11 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
         {
             try
             {
+                // IgnoreInaccessible also hides an inaccessible root, so open it once with default options to throw and log
+                using (Directory.EnumerateFileSystemEntries(pdfDirectory).GetEnumerator())
+                {
+                }
+
                 // Get all the PDF files in the directory
                 var pdfFiles = Directory.EnumerateFiles(pdfDirectory, "*.pdf", enumerationOptions);
 
