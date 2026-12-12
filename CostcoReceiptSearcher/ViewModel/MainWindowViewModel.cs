@@ -32,6 +32,11 @@ public interface IMainWindowViewModel : INotifyPropertyChanged
     int TotalFilesSearched { get; set; }
 
     /// <summary>
+    /// Gets the number of files skipped during the search operation because they could not be read.
+    /// </summary>
+    int SkippedFileCount { get; }
+
+    /// <summary>
     /// Gets or sets the text used for searching within the PDF files.
     /// </summary>
     string SearchText { get; set; }
@@ -158,6 +163,11 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
     private int _totalFilesSearched;
 
     /// <summary>
+    /// The number of files skipped during the search operation because they could not be read.
+    /// </summary>
+    private int _skippedFileCount;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="MainWindowViewModel"/> class.
     /// </summary>
     /// <param name="logger">The logger to be used.</param>
@@ -192,6 +202,21 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
             if (_totalFilesSearched == value) return;
 
             _totalFilesSearched = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>
+    /// Gets the number of files skipped during the search operation because they could not be read.
+    /// </summary>
+    public int SkippedFileCount
+    {
+        get => _skippedFileCount;
+        private set
+        {
+            if (_skippedFileCount == value) return;
+
+            _skippedFileCount = value;
             OnPropertyChanged();
         }
     }
@@ -417,11 +442,14 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
             comparison = StringComparison.OrdinalIgnoreCase;
         }
 
-        var directorySearchOption = SearchOption.AllDirectories;
-        if (!preferences.SearchInSubdirectories)
+        // Keep the GetFiles matching behaviour (hidden/system files included), but skip locked subfolders
+        var enumerationOptions = new EnumerationOptions
         {
-            directorySearchOption = SearchOption.TopDirectoryOnly;
-        }
+            RecurseSubdirectories = preferences.SearchInSubdirectories,
+            IgnoreInaccessible = true,
+            AttributesToSkip = 0,
+            MatchType = MatchType.Win32
+        };
 
         bool allowWildcardSearch = preferences.AllowWildcardSearch;
         bool enableCaching = preferences.EnableCaching;
@@ -461,6 +489,7 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
 
         int totalFilesSearched = 0;
         TotalFilesSearched = 0;
+        SkippedFileCount = 0;
 
         // Perform the search
         foreach (string pdfDirectory in preferences.PdfDirectories)
@@ -468,7 +497,7 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
             try
             {
                 // Get all the PDF files in the directory
-                string[] pdfFiles = Directory.GetFiles(pdfDirectory, "*.pdf", directorySearchOption);
+                var pdfFiles = Directory.EnumerateFiles(pdfDirectory, "*.pdf", enumerationOptions);
 
                 // Read the PDF file
                 foreach (string pdfFilePath in pdfFiles)
@@ -476,27 +505,38 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
                     // Reuse the file we have already processed, if any
                     var pdfFile = _pdfFiles.GetOrAdd(pdfFilePath, path => new PdfFile(path));
 
-                    // Read PDF file if the hash is empty or different
-                    string[]? lines = pdfFile.Lines;
-                    byte[] fileHash = GetFileHash(pdfFile);
-                    if (!enableCaching || pdfFile.FileHash.Length == 0 || !pdfFile.FileHash.SequenceEqual(fileHash))
+                    try
                     {
-                        lines = ReadPdfFile(pdfFile, enableCaching);
-                    }
-
-                    // Search the PDF file
-                    if (PdfContainsSearchText(lines, searchText, comparison, regex))
-                    {
-                        int searched = totalFilesSearched;
-                        Application.Current.Dispatcher.BeginInvoke(() =>
+                        // Read PDF file if the hash is empty or different
+                        string[]? lines = pdfFile.Lines;
+                        byte[] fileHash = GetFileHash(pdfFile);
+                        if (!enableCaching || pdfFile.FileHash.Length == 0 ||
+                            !pdfFile.FileHash.SequenceEqual(fileHash))
                         {
-                            MatchingPdfFiles.Add(pdfFile);
-                            // Update the total files searched to show progress
-                            TotalFilesSearched = searched;
-                        });
-                    }
+                            lines = ReadPdfFile(pdfFile, enableCaching);
+                        }
 
-                    totalFilesSearched++;
+                        // Search the PDF file
+                        if (PdfContainsSearchText(lines, searchText, comparison, regex))
+                        {
+                            int searched = totalFilesSearched;
+                            Application.Current.Dispatcher.BeginInvoke(() =>
+                            {
+                                MatchingPdfFiles.Add(pdfFile);
+                                // Update the total files searched to show progress
+                                TotalFilesSearched = searched;
+                            });
+                        }
+
+                        totalFilesSearched++;
+                    }
+                    catch (Exception ex)
+                    {
+                        // Skip the unreadable file and continue with the rest of the directory
+                        SkippedFileCount++;
+                        _logger.LogError(ex, "An error occurred while processing PDF file '{pdfFilePath}'",
+                            pdfFilePath);
+                    }
                 }
             }
             catch (Exception ex)
