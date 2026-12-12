@@ -43,6 +43,7 @@ public class GeneralPreferences : IPreference
         CaseInsensitiveSearch = other.CaseInsensitiveSearch;
         SearchInSubdirectories = other.SearchInSubdirectories;
         EnableCaching = other.EnableCaching;
+        CopyOnOpenFile = other.CopyOnOpenFile;
     }
 
     /// <summary>
@@ -89,6 +90,7 @@ public class GeneralPreferences : IPreference
                CaseInsensitiveSearch == otherPreferences.CaseInsensitiveSearch &&
                SearchInSubdirectories == otherPreferences.SearchInSubdirectories &&
                EnableCaching == otherPreferences.EnableCaching &&
+               CopyOnOpenFile == otherPreferences.CopyOnOpenFile &&
                PdfDirectories.SequenceEqual(otherPreferences.PdfDirectories);
     }
 
