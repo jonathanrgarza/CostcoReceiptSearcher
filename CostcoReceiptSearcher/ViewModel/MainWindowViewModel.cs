@@ -442,15 +442,7 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
             comparison = StringComparison.OrdinalIgnoreCase;
         }
 
-        // Keep the GetFiles matching behaviour (hidden/system files included), but skip locked subfolders
-        var enumerationOptions = new EnumerationOptions
-        {
-            RecurseSubdirectories = preferences.SearchInSubdirectories,
-            IgnoreInaccessible = true,
-            AttributesToSkip = 0,
-            MatchType = MatchType.Win32
-        };
-
+        bool searchInSubdirectories = preferences.SearchInSubdirectories;
         bool allowWildcardSearch = preferences.AllowWildcardSearch;
         bool enableCaching = preferences.EnableCaching;
 
@@ -496,13 +488,8 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
         {
             try
             {
-                // IgnoreInaccessible also hides an inaccessible root, so open it once with default options to throw and log
-                using (Directory.EnumerateFileSystemEntries(pdfDirectory).GetEnumerator())
-                {
-                }
-
                 // Get all the PDF files in the directory
-                var pdfFiles = Directory.EnumerateFiles(pdfDirectory, "*.pdf", enumerationOptions);
+                var pdfFiles = EnumeratePdfFiles(pdfDirectory, searchInSubdirectories);
 
                 // Read the PDF file
                 foreach (string pdfFilePath in pdfFiles)
@@ -553,6 +540,49 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
         }
 
         TotalFilesSearched = totalFilesSearched;
+    }
+
+    /// <summary>
+    /// Enumerates the PDF files in the specified directory, logging and skipping subdirectories that cannot be read.
+    /// Errors reading the root directory itself are thrown to the caller.
+    /// </summary>
+    /// <param name="rootDirectory">The directory to search.</param>
+    /// <param name="searchInSubdirectories">Whether to also search subdirectories.</param>
+    /// <returns>The paths of the PDF files found.</returns>
+    private IEnumerable<string> EnumeratePdfFiles(string rootDirectory, bool searchInSubdirectories)
+    {
+        var directories = new Queue<string>();
+        directories.Enqueue(rootDirectory);
+
+        while (directories.TryDequeue(out string? directory))
+        {
+            string[] files;
+            string[] subdirectories = [];
+            try
+            {
+                files = Directory.GetFiles(directory, "*.pdf");
+                if (searchInSubdirectories)
+                {
+                    subdirectories = Directory.GetDirectories(directory);
+                }
+            }
+            catch (Exception ex) when (directory != rootDirectory &&
+                                       ex is UnauthorizedAccessException or IOException)
+            {
+                _logger.LogError(ex, "Skipped subdirectory '{directory}' because it could not be read", directory);
+                continue;
+            }
+
+            foreach (string file in files)
+            {
+                yield return file;
+            }
+
+            foreach (string subdirectory in subdirectories)
+            {
+                directories.Enqueue(subdirectory);
+            }
+        }
     }
 
     /// <summary>
