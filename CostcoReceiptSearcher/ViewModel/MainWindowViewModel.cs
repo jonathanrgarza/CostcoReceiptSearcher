@@ -118,7 +118,7 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
     private readonly RelayCommandAsync _searchCommand;
 
     /// <summary>
-    /// Incremented each time the PDF cache is cleared, so a running search can tell it must clear again.
+    /// Incremented each time a PDF cache clear is requested, so a running search can clear it when it ends.
     /// </summary>
     private int _cacheVersion;
 
@@ -335,7 +335,12 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
         if (oldPreferences != null && newPreferences.EnableCaching == oldPreferences.EnableCaching) return;
 
         _cacheVersion++;
-        ClearCache();
+
+        // A running scan reads the cache unlocked; SearchExecute clears it when the scan ends
+        if (!IsSearching)
+        {
+            ClearCache();
+        }
     }
 
     /// <summary>
@@ -389,7 +394,7 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
         }
         finally
         {
-            // The scan may have written cache entries after a mid-scan clear; clear again so it sticks
+            // Apply a cache clear requested by a preference change during the scan
             if (cacheVersion != _cacheVersion)
             {
                 ClearCache();
