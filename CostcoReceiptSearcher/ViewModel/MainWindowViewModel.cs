@@ -1,4 +1,5 @@
-﻿using System.Collections.ObjectModel;
+﻿using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -109,7 +110,12 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
     /// <summary>
     /// The dictionary that stores the PDF files and their corresponding file path.
     /// </summary>
-    private readonly Dictionary<string, PdfFile?> _pdfFiles = new();
+    private readonly ConcurrentDictionary<string, PdfFile> _pdfFiles = new();
+
+    /// <summary>
+    /// The command for executing the search operation.
+    /// </summary>
+    private readonly RelayCommandAsync _searchCommand;
 
     /// <summary>
     /// The preference service used for managing application preferences.
@@ -160,7 +166,7 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
 
         _generalPreferences = new GeneralPreferences();
 
-        SearchCommand = new RelayCommandAsync(SearchExecute);
+        _searchCommand = new RelayCommandAsync(SearchExecute, () => !IsSearching);
         OpenFileCommand = new RelayCommand(OpenFileExecute);
         OpenFolderCommand = new RelayCommand(OpenFolderExecute);
         MenuExitCommand = new RelayCommand(() => Application.Current.Shutdown());
@@ -253,6 +259,7 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
             if (_isSearching == value) return;
             _isSearching = value;
             OnPropertyChanged();
+            _searchCommand.RaiseCanExecuteChanged();
         }
     }
 
@@ -274,7 +281,7 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
     /// <summary>
     /// Gets the command for executing the search operation.
     /// </summary>
-    public ICommand SearchCommand { get; }
+    public ICommand SearchCommand => _searchCommand;
 
     /// <summary>
     /// Gets the command for opening a PDF file.
@@ -324,7 +331,6 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
 
         foreach (var pdfFile in _pdfFiles)
         {
-            if (pdfFile.Value == null) continue;
             pdfFile.Value.Lines = null;
             pdfFile.Value.FileHash = [];
         }
@@ -336,6 +342,8 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
     /// <returns>A task representing the asynchronous operation.</returns>
     private async Task SearchExecute()
     {
+        if (IsSearching) return;
+
         // Implement the logic to search for the text string within the PDF files
         // Add the matching files to the PdfFiles collection
         string searchText = SearchText;
@@ -349,31 +357,48 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
         // Clear the existing list of matching PDF files
         MatchingPdfFiles.Clear();
 
+        // Snapshot the settings so preference changes mid-scan do not affect this search
+        var preferences = new GeneralPreferences(_generalPreferences);
+
         IsSearching = true;
-        await Task.Run(ProcessPdfFiles);
-        IsSearching = false;
+        try
+        {
+            await Task.Run(() => ProcessPdfFiles(searchText, preferences));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "An error occurred while searching PDF files");
+            _dialogService.ShowDialog(
+                MessageBoxDialogViewModel.CreateErrorDialog("An error occurred while searching: " + ex.Message,
+                    "Search Error"));
+        }
+        finally
+        {
+            IsSearching = false;
+        }
     }
 
     /// <summary>
     /// Processes the PDF files and searches for the specified text.
     /// </summary>
-    private void ProcessPdfFiles()
+    /// <param name="searchText">The text to search for.</param>
+    /// <param name="preferences">The preferences to search with.</param>
+    private void ProcessPdfFiles(string searchText, GeneralPreferences preferences)
     {
-        string searchText = SearchText;
         var comparison = StringComparison.Ordinal;
-        if (_generalPreferences.CaseInsensitiveSearch)
+        if (preferences.CaseInsensitiveSearch)
         {
             comparison = StringComparison.OrdinalIgnoreCase;
         }
 
         var directorySearchOption = SearchOption.AllDirectories;
-        if (!_generalPreferences.SearchInSubdirectories)
+        if (!preferences.SearchInSubdirectories)
         {
             directorySearchOption = SearchOption.TopDirectoryOnly;
         }
 
-        bool allowWildcardSearch = _generalPreferences.AllowWildcardSearch;
-        bool enableCaching = _generalPreferences.EnableCaching;
+        bool allowWildcardSearch = preferences.AllowWildcardSearch;
+        bool enableCaching = preferences.EnableCaching;
 
         Regex? regex = null;
         if (allowWildcardSearch)
@@ -402,7 +427,7 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
         TotalFilesSearched = 0;
 
         // Perform the search
-        foreach (string pdfDirectory in _generalPreferences.PdfDirectories)
+        foreach (string pdfDirectory in preferences.PdfDirectories)
         {
             try
             {
@@ -412,15 +437,8 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
                 // Read the PDF file
                 foreach (string pdfFilePath in pdfFiles)
                 {
-                    // Check if we have already processed this file
-                    _pdfFiles.TryGetValue(pdfFilePath, out var pdfFile);
-
-                    if (pdfFile == null)
-                    {
-                        // Would do if statement on TryGetValue but VS doesn't see it as a null check
-                        pdfFile = new PdfFile(pdfFilePath);
-                        _pdfFiles.Add(pdfFilePath, pdfFile);
-                    }
+                    // Reuse the file we have already processed, if any
+                    var pdfFile = _pdfFiles.GetOrAdd(pdfFilePath, path => new PdfFile(path));
 
                     // Read PDF file if the hash is empty or different
                     string[]? lines = pdfFile.Lines;
