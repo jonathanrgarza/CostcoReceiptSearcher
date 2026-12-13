@@ -394,6 +394,13 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
                 wildcardText = wildcardText[..^1];
             }
 
+            // A query of only markers ("^", "$", "^$") would match every line, so search it literally
+            if (wildcardText.Length == 0)
+            {
+                patternStart = patternEnd = ".*";
+                wildcardText = searchText;
+            }
+
             string regexPattern = patternStart + Regex.Escape(wildcardText).Replace("\\*", ".*") + patternEnd;
             var options = comparison == StringComparison.OrdinalIgnoreCase
                 ? RegexOptions.IgnoreCase
