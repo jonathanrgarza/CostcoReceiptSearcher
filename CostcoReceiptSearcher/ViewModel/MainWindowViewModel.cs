@@ -379,19 +379,22 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
         if (allowWildcardSearch)
         {
             // Convert wildcard search text to regex pattern
+            string wildcardText = searchText;
             string patternStart = ".*";
             string patternEnd = ".*";
-            if (searchText.StartsWith('^'))
+            if (wildcardText.StartsWith('^'))
             {
                 patternStart = "^";
+                wildcardText = wildcardText[1..];
             }
 
-            if (searchText.EndsWith('$'))
+            if (wildcardText.EndsWith('$'))
             {
                 patternEnd = "$";
+                wildcardText = wildcardText[..^1];
             }
 
-            string regexPattern = patternStart + Regex.Escape(searchText).Replace("\\*", ".*") + patternEnd;
+            string regexPattern = patternStart + Regex.Escape(wildcardText).Replace("\\*", ".*") + patternEnd;
             var options = comparison == StringComparison.OrdinalIgnoreCase
                 ? RegexOptions.IgnoreCase
                 : RegexOptions.None;
