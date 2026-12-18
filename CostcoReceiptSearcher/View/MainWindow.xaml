@@ -66,6 +66,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock
                 Grid.Column="0"
@@ -73,6 +74,20 @@
                 Text="{Binding TotalFilesSearched, StringFormat='Total files searched: {0}'}" />
             <TextBlock
                 Grid.Column="1"
+                Margin="0,0,10,0" VerticalAlignment="Center"
+                Text="{Binding SkippedFileCount, StringFormat='Files skipped: {0}'}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SkippedFileCount}" Value="0">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <TextBlock
+                Grid.Column="2"
                 HorizontalAlignment="Right" VerticalAlignment="Center"
                 Text="{Binding MatchCount, StringFormat='Matches found: {0}'}" />
         </Grid>
