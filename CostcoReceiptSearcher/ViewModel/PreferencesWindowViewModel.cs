@@ -370,21 +370,15 @@ public class PreferencesWindowViewModel : ViewModelBase, IPreferencesWindowViewM
         {
             _preferenceService.SavePreference<GeneralPreferences>();
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
             _logger.LogError(ex, "Failed to save preferences to file");
             var dialogOptions =
                 MessageBoxDialogViewModel.CreateErrorDialog("Failed to save preferences to file\n" +
                                                             $"Ensure '{_preferenceService.GetPreferenceDirectoryPath<GeneralPreferences>()}' path exists.");
             _dialogService.ShowDialog(dialogOptions);
-        }
-        catch (IOException ex)
-        {
-            _logger.LogError(ex, "Failed to save preferences to file");
-            var dialogOptions =
-                MessageBoxDialogViewModel.CreateErrorDialog("Failed to save preferences to file\n" +
-                                                            $"Ensure '{_preferenceService.GetPreferenceDirectoryPath<GeneralPreferences>()}' path exists.");
-            _dialogService.ShowDialog(dialogOptions);
+            // Keep the window open so the changes can be saved again
+            return;
         }
 
         // Close the window
