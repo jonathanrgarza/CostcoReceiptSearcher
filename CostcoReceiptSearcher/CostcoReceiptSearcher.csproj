@@ -20,6 +20,10 @@
     </ItemGroup>
 
     <ItemGroup>
+      <InternalsVisibleTo Include="CostcoReceiptSearcher.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
       <Page Update="View\MainWindow.xaml">
         <Generator>MSBuild:Compile</Generator>
         <XamlRuntime>Wpf</XamlRuntime>

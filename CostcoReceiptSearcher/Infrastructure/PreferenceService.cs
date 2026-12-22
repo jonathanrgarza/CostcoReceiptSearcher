@@ -1,5 +1,4 @@
-﻿using System.Diagnostics;
-using System.IO;
+﻿using System.IO;
 using Ncl.Common.Core.Preferences;
 using Ncl.Common.Core.Xml;
 
@@ -13,17 +12,22 @@ public sealed class PreferenceService : PreferenceServiceBase
     /// <summary>
     /// Initializes a new instance of the <see cref="PreferenceService"/> class.
     /// </summary>
-    public PreferenceService()
+    public PreferenceService() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CostcoReceiptSearcher", "Preferences"))
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PreferenceService"/> class that saves in the specified directory.
+    /// </summary>
+    /// <param name="defaultDirectory">The directory for preferences. Created if it doesn't exist.</param>
+    internal PreferenceService(string defaultDirectory)
     {
         XmlSerializationService = new XmlSerializationService();
-        string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         FallbackDirectory = null;
-        DefaultDirectory = Path.Combine(appDataPath, "CostcoReceiptSearcher", "Preferences");
-        //Create the directory if it doesn't exist in debug release mode only
-        if (Debugger.IsAttached && !Directory.Exists(DefaultDirectory))
-        {
-            Directory.CreateDirectory(DefaultDirectory);
-        }
+        DefaultDirectory = defaultDirectory;
+        // Saving doesn't create it
+        Directory.CreateDirectory(DefaultDirectory);
     }
 
     /// <summary>

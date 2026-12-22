@@ -691,7 +691,17 @@ public class MainWindowViewModel : ViewModelBase, IMainWindowViewModel
             }
         }
 
-        Process.Start(new ProcessStartInfo(_selectedPdfFile.FilePath) { UseShellExecute = true });
+        try
+        {
+            Process.Start(new ProcessStartInfo(_selectedPdfFile.FilePath) { UseShellExecute = true });
+        }
+        catch (Win32Exception ex)
+        {
+            // The file is gone, or no app is registered for PDF files
+            _logger.LogError(ex, "An error occurred while opening '{filePath}'", _selectedPdfFile.FilePath);
+            _dialogService.ShowDialog(MessageBoxDialogViewModel.CreateErrorDialog(
+                $"Could not open '{_selectedPdfFile.FilePath}'.\n{ex.Message}", "Open Error"));
+        }
     }
 
 
